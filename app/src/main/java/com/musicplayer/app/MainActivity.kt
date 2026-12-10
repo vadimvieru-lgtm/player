@@ -8,6 +8,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.view.Gravity
@@ -45,6 +48,8 @@ class MainActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var list: ListView
     private lateinit var eye: EyeView
+    private lateinit var bRadio: WinButton
+    private lateinit var bLocal: WinButton
     private lateinit var nowPlaying: TextView
     private lateinit var seek: SeekBar
     private lateinit var playBtn: Button
@@ -134,14 +139,16 @@ class MainActivity : ComponentActivity() {
         render()
     }
     private fun render() {
+        bRadio.active = current === radios
+        bLocal.active = current !== radios
         list.adapter = object : BaseAdapter() {
             override fun getCount() = current.size
             override fun getItem(p: Int) = current[p]
             override fun getItemId(p: Int) = p.toLong()
             override fun getView(p: Int, v: View?, parent: android.view.ViewGroup): View {
                 val view = v ?: layoutInflaterCompat().inflate(android.R.layout.simple_list_item_2, parent, false)
-                view.findViewById<TextView>(android.R.id.text1).text = current[p].title
-                view.findViewById<TextView>(android.R.id.text2).text = current[p].artist
+                view.findViewById<TextView>(android.R.id.text1).apply { text = current[p].title; setTextColor(0xFFE5E5E5.toInt()); textSize = 14f; typeface = Typeface.MONOSPACE }
+                view.findViewById<TextView>(android.R.id.text2).apply { text = current[p].artist; setTextColor(0xFFDC2626.toInt()); textSize = 12f; typeface = Typeface.MONOSPACE }
                 return view
             }
         }
@@ -152,51 +159,81 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(40), dp(16), dp(16))
-            setBackgroundColor(0xFF1B1B2F.toInt())
-        }
-        val tabs = LinearLayout(this)
-        val bRadio = Button(this).apply { text = "Radio"; setOnClickListener { showRadio() } }
-        val bLocal = Button(this).apply { text = "Fișiere"; setOnClickListener { showLocal() } }
-        val bAdd = Button(this).apply { text = "+ Fișier"; setOnClickListener { pickFiles.launch(arrayOf("audio/*")) } }
-        val bLink = Button(this).apply { text = "+ Link"; setOnClickListener { askLink() } }
-        val bFolder = Button(this).apply { text = "+ Folder"; setOnClickListener { pickFolder.launch(null) } }
-        listOf(bRadio, bLocal, bAdd, bFolder, bLink).forEach {
-            it.textSize = 11f; it.minWidth = 0; it.minimumWidth = 0; it.setPadding(0, 0, 0, 0)
-            tabs.addView(it, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        root.addView(tabs)
-        eye = EyeView(this)
-        root.addView(eye, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+        val bg = 0xFF050507.toInt()
+        val red = 0xFFDC2626.toInt()
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
 
-        list = ListView(this)
-        list.setOnItemClickListener { _, _, pos, _ -> play(pos) }
-        root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
+
+        val title = TextView(this).apply {
+            text = "  ♪ music.exe"
+            setTextColor(0xFFFFFFFF.toInt()); textSize = 14f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFF000080.toInt(), 0xFF1084D0.toInt()))
+        }
+        root.addView(title, LinearLayout.LayoutParams(-1, dp(30)))
+
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        fun row(h: Int, vararg bs: WinButton) = LinearLayout(this).apply {
+            bs.forEach { x ->
+                addView(x, LinearLayout.LayoutParams(0, dp(h), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+            }
+        }
+
+        eye = EyeView(this)
+        val frame = FrameLayout(this).apply {
+            setBackgroundColor(0xFF3A3A44.toInt()); setPadding(dp(2), dp(2), dp(2), dp(2)); addView(eye)
+        }
+        body.addView(frame, LinearLayout.LayoutParams(-1, dp(210)))
 
         nowPlaying = TextView(this).apply {
-            text = "Nimic nu rulează"; textSize = 16f; setTextColor(0xFF00E5A0.toInt()); gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(8))
+            text = "Nimic nu rulează"; textSize = 14f; setTextColor(red)
+            typeface = Typeface.MONOSPACE; gravity = Gravity.CENTER
+            setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, dp(8), 0, dp(4))
         }
-        root.addView(nowPlaying)
+        body.addView(nowPlaying)
 
         seek = SeekBar(this).apply {
+            progressTintList = android.content.res.ColorStateList.valueOf(red)
+            thumbTintList = android.content.res.ColorStateList.valueOf(red)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {}
                 override fun onStartTrackingTouch(s: SeekBar?) { dragging = true }
                 override fun onStopTrackingTouch(s: SeekBar?) { controller?.seekTo(progress.toLong()); dragging = false }
             })
         }
-        root.addView(seek)
+        body.addView(seek)
 
-        val ctl = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        val prev = Button(this).apply { text = "⏮"; setOnClickListener { controller?.seekToPrevious() } }
-        playBtn = Button(this).apply { text = "▶"; setOnClickListener {
+        val prev = WinButton(this, "⏮").apply { textSize = 20f; setOnClickListener { controller?.seekToPrevious() } }
+        playBtn = WinButton(this, "▶").apply { textSize = 22f; setOnClickListener {
             controller?.let { if (it.isPlaying) it.pause() else it.play() } } }
-        val next = Button(this).apply { text = "⏭"; setOnClickListener { controller?.seekToNext() } }
-        listOf(prev, playBtn, next).forEach { ctl.addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
-        root.addView(ctl)
+        val next = WinButton(this, "⏭").apply { textSize = 20f; setOnClickListener { controller?.seekToNext() } }
+        body.addView(row(52, prev, playBtn as WinButton, next))
+
+        bRadio = WinButton(this, "Radio").apply { setOnClickListener { showRadio() } }
+        bLocal = WinButton(this, "Fișiere").apply { setOnClickListener { showLocal() } }
+        body.addView(row(40, bRadio, bLocal), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        val bAdd = WinButton(this, "+ Fișier").apply { textSize = 12f; setOnClickListener { pickFiles.launch(arrayOf("audio/*", "video/*")) } }
+        val bFolder = WinButton(this, "+ Folder").apply { textSize = 12f; setOnClickListener { pickFolder.launch(null) } }
+        val bLink = WinButton(this, "+ Link").apply { textSize = 12f; setOnClickListener { askLink() } }
+        body.addView(row(36, bAdd, bFolder, bLink))
+
+        list = ListView(this).apply {
+            setBackgroundColor(bg)
+            divider = ColorDrawable(0xFF1C1C24.toInt()); dividerHeight = 1
+            setOnItemClickListener { _, _, pos, _ -> play(pos) }
+        }
+        body.addView(list, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
         setContentView(root)
 
         showRadio()
