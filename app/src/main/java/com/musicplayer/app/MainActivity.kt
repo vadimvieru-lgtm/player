@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
     private var controller: MediaController? = null
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var list: ListView
+    private lateinit var eye: EyeView
     private lateinit var nowPlaying: TextView
     private lateinit var seek: SeekBar
     private lateinit var playBtn: Button
@@ -167,6 +168,8 @@ class MainActivity : ComponentActivity() {
             tabs.addView(it, LinearLayout.LayoutParams(0, -2, 1f))
         }
         root.addView(tabs)
+        eye = EyeView(this)
+        root.addView(eye, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(8); bottomMargin = dp(8) })
 
         list = ListView(this)
         list.setOnItemClickListener { _, _, pos, _ -> play(pos) }
@@ -226,6 +229,7 @@ class MainActivity : ComponentActivity() {
     private fun refresh() {
         val c = controller ?: return
         playBtn.text = if (c.isPlaying) "⏸" else "▶"
+        eye.playing = c.isPlaying
         val md = c.mediaMetadata
         if (c.mediaItemCount > 0) nowPlaying.text = "${md.title ?: ""} — ${md.artist ?: ""}"
     }
