@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
@@ -58,6 +59,40 @@ class MainActivity : ComponentActivity() {
         getSharedPreferences("lib", MODE_PRIVATE).edit().putString("uris", all.joinToString("\n")).apply()
         showLocal()
     }
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree == null) return@registerForActivityResult
+        try { contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+        Toast.makeText(this, "Se scanează folderul...", Toast.LENGTH_SHORT).show()
+        Thread {
+            val found = ArrayList<Pair<String, String>>()
+            scan(tree, DocumentsContract.getTreeDocumentId(tree), found)
+            found.sortBy { it.first.lowercase() }
+            val all = (savedUris() + found.map { it.second }).distinct()
+            getSharedPreferences("lib", MODE_PRIVATE).edit().putString("uris", all.joinToString("\n")).apply()
+            runOnUiThread {
+                Toast.makeText(this, "${found.size} piese adăugate", Toast.LENGTH_SHORT).show()
+                showLocal()
+            }
+        }.start()
+    }
+
+    private fun scan(tree: Uri, docId: String, out: MutableList<Pair<String, String>>) {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
+        val cols = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
+        try {
+            contentResolver.query(children, cols, null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getString(0); val name = c.getString(1) ?: ""; val mime = c.getString(2) ?: ""
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) scan(tree, id, out)
+                    else if (mime.startsWith("audio/") || mime.startsWith("video/") ||
+                        name.substringAfterLast('.', "").lowercase() in setOf("mp3", "mp4", "m4a", "aac", "ogg", "opus", "flac", "wav"))
+                        out.add(name to DocumentsContract.buildDocumentUriUsingTree(tree, id).toString())
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
     private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     private fun savedUris() = getSharedPreferences("lib", MODE_PRIVATE)
@@ -65,12 +100,29 @@ class MainActivity : ComponentActivity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun nameOf(uri: Uri): String = try {
+    private fun nameOf(uri: Uri): String = if (uri.scheme?.startsWith("http") == true)
+        Uri.decode(uri.lastPathSegment ?: "Link").substringBeforeLast('.') else try {
         contentResolver.query(uri, null, null, null, null)?.use { c ->
             val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             if (c.moveToFirst() && i >= 0) c.getString(i).substringBeforeLast('.') else null
         } ?: "Track"
     } catch (_: Exception) { "Track" }
+
+    private fun askLink() {
+        val input = EditText(this).apply { hint = "https://.../melodie.mp3"; setSingleLine() }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Link mp3 / mp4")
+            .setView(input)
+            .setPositiveButton("Adaugă") { _, _ ->
+                val u = input.text.toString().trim()
+                if (u.startsWith("http")) {
+                    val all = (savedUris() + u).distinct()
+                    getSharedPreferences("lib", MODE_PRIVATE).edit().putString("uris", all.joinToString("\n")).apply()
+                    showLocal()
+                } else Toast.makeText(this, "Link invalid", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Anulează", null).show()
+    }
 
     private fun showRadio() { current = radios; render() }
     private fun showLocal() {
@@ -107,8 +159,13 @@ class MainActivity : ComponentActivity() {
         val tabs = LinearLayout(this)
         val bRadio = Button(this).apply { text = "Radio"; setOnClickListener { showRadio() } }
         val bLocal = Button(this).apply { text = "Fișiere"; setOnClickListener { showLocal() } }
-        val bAdd = Button(this).apply { text = "+ Adaugă"; setOnClickListener { pickFiles.launch(arrayOf("audio/*")) } }
-        listOf(bRadio, bLocal, bAdd).forEach { tabs.addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+        val bAdd = Button(this).apply { text = "+ Fișier"; setOnClickListener { pickFiles.launch(arrayOf("audio/*")) } }
+        val bLink = Button(this).apply { text = "+ Link"; setOnClickListener { askLink() } }
+        val bFolder = Button(this).apply { text = "+ Folder"; setOnClickListener { pickFolder.launch(null) } }
+        listOf(bRadio, bLocal, bAdd, bFolder, bLink).forEach {
+            it.textSize = 11f; it.minWidth = 0; it.minimumWidth = 0; it.setPadding(0, 0, 0, 0)
+            tabs.addView(it, LinearLayout.LayoutParams(0, -2, 1f))
+        }
         root.addView(tabs)
 
         list = ListView(this)
