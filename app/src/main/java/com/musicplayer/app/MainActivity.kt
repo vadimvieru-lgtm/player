@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var list: ListView
     private lateinit var eye: EyeView
+    private var lastKey = ""
     private lateinit var bRadio: WinButton
     private lateinit var bLocal: WinButton
     private lateinit var nowPlaying: TextView
@@ -99,7 +100,7 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) {}
     }
 
-    private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val askPerms = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
 
     private fun savedUris() = getSharedPreferences("lib", MODE_PRIVATE)
         .getString("uris", "")!!.split("\n").filter { it.isNotBlank() }
@@ -157,7 +158,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= 33) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+        val need = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33) need.add(Manifest.permission.POST_NOTIFICATIONS)
+        askPerms.launch(need.toTypedArray())
 
         val bg = 0xFF050507.toInt()
         val red = 0xFFDC2626.toInt()
@@ -189,6 +192,8 @@ class MainActivity : ComponentActivity() {
         }
 
         eye = EyeView(this)
+        eye.setOnClickListener { eye.nextScene() }
+        eye.setOnLongClickListener { eye.nextStyle(); true }
         val frame = FrameLayout(this).apply {
             setBackgroundColor(0xFF3A3A44.toInt()); setPadding(dp(2), dp(2), dp(2), dp(2)); addView(eye)
         }
@@ -269,6 +274,10 @@ class MainActivity : ComponentActivity() {
         eye.playing = c.isPlaying
         val md = c.mediaMetadata
         if (c.mediaItemCount > 0) nowPlaying.text = "${md.title ?: ""} — ${md.artist ?: ""}"
+        if (c.mediaItemCount > 0) {
+            val key = "${md.title}${md.artist}"
+            if (key != lastKey) { lastKey = key; eye.setTrackKey(key.hashCode()) }
+        }
     }
 
     private fun tick() {
