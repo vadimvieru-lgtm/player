@@ -260,7 +260,8 @@ class MainActivity : ComponentActivity() {
         val c = controller ?: return
         val items = current.map {
             MediaItem.Builder().setUri(it.url)
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(it.title).setArtist(it.artist).build())
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(it.title).setArtist(it.artist)
+                    .setArtworkUri(Uri.parse("app://icon")).build())
                 .build()
         }
         c.setMediaItems(items, pos, 0L)
