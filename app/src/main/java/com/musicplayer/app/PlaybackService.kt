@@ -4,14 +4,17 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.audiofx.Visualizer
+import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
+@OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var exo: ExoPlayer? = null
@@ -37,7 +40,7 @@ class PlaybackService : MediaSessionService() {
                 try { viz?.setEnabled(isPlaying) } catch (_: Exception) {}
             }
         })
-        session = MediaSession.Builder(this, p).build()
+        session = MediaSession.Builder(this, p).setBitmapLoader(IconBitmapLoader(this)).build()
     }
 
     private fun ensureViz(id: Int) {
